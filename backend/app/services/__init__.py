@@ -19,6 +19,8 @@ from app.services.trace_honey import TraceHoneyService
 from app.services.cert_organic import CertOrganicService
 from app.services.shipment_honey import ShipmentHoneyService
 from app.services.customer_fb import CustomerFbService
+from app.services.trace_correction import TraceCorrectionService
+from app.services.complaint_check import ComplaintCheckService
 from app.services.equip_maint import EquipMaintService
 
 SERVICES: dict[str, BaseModuleService] = {
@@ -39,6 +41,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "cert_organic": CertOrganicService(),
     "shipment_honey": ShipmentHoneyService(),
     "customer_fb": CustomerFbService(),
+    "trace_correction": TraceCorrectionService(),
+    "complaint_check": ComplaintCheckService(),
     "equip_maint": EquipMaintService(),
 }
 

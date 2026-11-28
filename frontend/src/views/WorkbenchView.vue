@@ -47,7 +47,7 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
-          <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
+          <td v-for="column in meta.fields" :key="column">{{ displayValue(row[column]) }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
@@ -69,6 +69,28 @@
         </tr>
       </tbody>
     </table>
+
+    <div v-if="pendingAction" class="modal-backdrop" data-testid="action-modal">
+      <form class="modal" @submit.prevent="submitAction">
+        <h3>{{ pendingAction.action }}：{{ meta.entity }} {{ pendingAction.row.id }}</h3>
+        <p class="page-desc">{{ actionHint(pendingAction.action) }}</p>
+        <label v-for="input in actionInputElements" :key="input.field" class="create-field">
+          <span>{{ input.label }}</span>
+          <input
+            v-model="actionValues[input.field]"
+            :data-testid="`action-input-${input.field}`"
+            :placeholder="input.placeholder ?? ''"
+            :required="input.required ?? false"
+          />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="cancelAction">取消</button>
+          <button class="btn primary" data-testid="submit-action" type="submit" :disabled="acting">
+            {{ acting ? '提交中…' : '确认执行' }}
+          </button>
+        </div>
+      </form>
+    </div>
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -115,12 +137,25 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const pendingAction = ref<{ action: string; row: EntryRow } | null>(null)
+const actionValues = ref<Record<string, string>>({})
+const acting = ref(false)
+const actionInputElements = computed(() =>
+  meta.actionInputs?.[pendingAction.value?.action ?? ''] ?? [],
+)
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.length ? `${value.length} 条记录` : '—'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
+  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === '待确认').length },
   {
     label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === meta.statuses[meta.statuses.length - 1]).length,
+    value: rows.value.filter((row) => row.status === '已确认' || row.status === '已办结').length,
   },
 ])
 const statusSummary = computed(() =>
@@ -144,6 +179,19 @@ async function exportRows() {
   }
 }
 
+function actionHint(action: string): string {
+  if (action === '申请撤销溯源') {
+    return '更正完成前旧编号仍可核对；已受理客诉继续用原接件凭据办理。'
+  }
+  if (action === '完成溯源更正') {
+    return '旧编号作废但保留可查，新编号承接更正后的蜂场与采收关系。'
+  }
+  if (action === '核准更正') {
+    return '核准后生成承接更正关系的新编号，待原号作废后再由溯源员完成更正。'
+  }
+  return '请填写本次办理需要留痕的内容。'
+}
+
 function openCreate() {
   createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
   errorMessage.value = ''
@@ -165,14 +213,43 @@ async function submitCreate() {
   }
 }
 
-async function runAction(action: string, row: EntryRow) {
+function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  if (meta.actionInputs?.[action]?.length) {
+    actionValues.value = Object.fromEntries(
+      meta.actionInputs[action].map((input) => [input.field, '']),
+    )
+    pendingAction.value = { action, row }
+    return
+  }
+  void applyRowAction(action, row, {})
+}
+
+function cancelAction() {
+  pendingAction.value = null
+  actionValues.value = {}
+}
+
+async function submitAction() {
+  if (!pendingAction.value) return
+  await applyRowAction(pendingAction.value.action, pendingAction.value.row, actionValues.value)
+  if (!errorMessage.value) cancelAction()
+}
+
+async function applyRowAction(
+  action: string,
+  row: EntryRow,
+  values: Record<string, string>,
+) {
+  acting.value = true
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const result = await applyAction(meta.key, Number(row.id), action, values)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  } finally {
+    acting.value = false
   }
 }
 

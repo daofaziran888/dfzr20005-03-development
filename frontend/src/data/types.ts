@@ -8,6 +8,14 @@ export type EntryRow = {
   [field: string]: string | number | boolean
 }
 
+/** 动作需要随请求填写的字段，登记成表单弹窗里的输入项。 */
+export type ActionInputMeta = {
+  field: string
+  label: string
+  required?: boolean
+  placeholder?: string
+}
+
 export type ModuleMeta = {
   key: string
   name: string
@@ -18,6 +26,8 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   metrics: string[]
+  /** 只有这些动作才需要先填一段说明/材料，其余动作照旧一键执行。 */
+  actionInputs?: Record<string, ActionInputMeta[]>
 }
 
 export type PageResult = {
